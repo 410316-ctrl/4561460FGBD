@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>超彈力史萊姆排球 - 雙人/AI 對決</title>
+    <!-- Tailwind CSS 適用於精美的 UI 配置 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts 導入中文字型 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome 適用於圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* 防止行動裝置雙擊縮放 */
+        button, canvas {
+            touch-action: manipulation;
+        }
+        kbd {
+            background-color: #e2e8f0;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 2px 0 #cbd5e1;
+            color: #1e293b;
+            display: inline-block;
+            font-size: 0.85em;
+            font-weight: 700;
+            line-height: 1;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+    <!-- 頂部導覽與標題 -->
+    <header class="w-full max-w-5xl mx-auto px-4 py-3 flex justify-between items-center z-10">
+        <div class="flex items-center space-x-3">
+            <div class="bg-indigo-600 p-2.5 rounded-xl shadow-lg shadow-indigo-500/30 animate-bounce">
+                <i class="fa-solid fa-volleyball text-2xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-xl md:text-2xl font-black tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400">
+                    史萊姆排球大對決
+                </h1>
+                <p class="text-xs text-slate-400 hidden sm:block">流暢物理引擎 & 雙人/AI 模式</p>
+            </div>
+        </div>
+        
+        <!-- 計分板 -->
+        <div class="flex items-center space-x-6 bg-slate-800/80 backdrop-blur-md px-6 py-2 rounded-2xl border border-slate-700/50 shadow-xl">
+            <div class="text-center">
+                <span class="text-xs text-blue-400 font-bold uppercase tracking-wider block">玩家 (藍)</span>
+                <span id="score-p1" class="text-2xl md:text-3xl font-black text-blue-400">0</span>
+            </div>
+            <div class="text-slate-500 font-black text-xl">:</div>
+            <div class="text-center">
+                <span id="p2-label" class="text-xs text-red-400 font-bold uppercase tracking-wider block">電腦 (紅)</span>
+                <span id="score-p2" class="text-2xl md:text-3xl font-black text-red-400">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 遊戲主要內容區 -->
+    <main class="flex-grow flex flex-col items-center justify-center px-4 w-full max-w-5xl mx-auto relative">
+        
+        <!-- 畫布容器：維持 16:9 比例並完美響應式縮放 -->
+        <div class="relative w-full aspect-[16/9] bg-slate-950 rounded-3xl overflow-hidden border-4 border-slate-800 shadow-2xl shadow-indigo-950/40">
+            <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+
+            <!-- 1. 開始選單 Overlay -->
+            <div id="start-menu" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center z-20 transition-all duration-300">
+                <div class="text-center max-w-md px-6 animate-fade-in">
+                    <h2 class="text-3xl md:text-5xl font-black mb-2 text-white tracking-wider">SLIME VOLLEY</h2>
+                    <p class="text-slate-400 text-sm md:text-base mb-8">選擇你的挑戰模式，稱霸沙灘排球場！</p>
+                    
+                    <div class="space-y-4">
+                        <button onclick="startGame('pve')" class="w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold rounded-2xl shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/40 transform hover:-translate-y-0.5 active:translate-y-0 transition text-lg flex items-center justify-center space-x-3">
+                            <i class="fa-solid fa-robot"></i>
+                            <span>單人挑戰 (VS 電腦)</span>
+                        </button>
+                        
+                        <button onclick="startGame('pvp')" class="w-full py-4 px-6 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-extrabold rounded-2xl shadow-lg shadow-purple-600/30 hover:shadow-purple-500/40 transform hover:-translate-y-0.5 active:translate-y-0 transition text-lg flex items-center justify-center space-x-3">
+                            <i class="fa-solid fa-user-group"></i>
+                            <span>雙人對決 (同屏鍵盤)</span>
+                        </button>
+                    </div>
+
+                    <div class="mt-8 pt-6 border-t border-slate-800 flex justify-center space-x-6">
+                        <button onclick="toggleSettings()" class="text-slate-400 hover:text-white transition text-sm flex items-center space-x-1">
+                            <i class="fa-solid fa-gear"></i>
+                            <span>遊戲設定</span>
+                        </button>
+                        <button onclick="toggleAudio()" id="audio-toggle-btn" class="text-slate-400 hover:text-white transition text-sm flex items-center space-x-1">
+                            <i class="fa-solid fa-volume-high"></i>
+                            <span id="audio-btn-text">音效: 開</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 設定選單 Overlay -->
+            <div id="settings-menu" class="absolute inset-0 bg-slate-950/95 backdrop-blur-md hidden flex-col items-center justify-center z-30 transition-all">
+                <div class="bg-slate-900 border border-slate-800 p-6 md:p-8 rounded-3xl w-11/12 max-w-md shadow-2xl">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-black text-indigo-400"><i class="fa-solid fa-sliders mr-2"></i> 遊戲設定</h3>
+                        <button onclick="toggleSettings()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    
+                    <div class="space-y-5 text-left">
+                        <!-- 目標分數 -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-300 mb-2">獲勝所需分數 (<span id="set-score-val">5</span> 分)</label>
+                            <input type="range" id="setting-win-score" min="3" max="15" value="5" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500">
+                        </div>
+                        <!-- AI 難度 -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-300 mb-2">電腦 AI 難度</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button onclick="setAIDifficulty('easy')" id="diff-easy" class="py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition">休閒</button>
+                                <button onclick="setAIDifficulty('medium')" id="diff-medium" class="py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 hover:bg-indigo-900/50 transition">專業</button>
+                                <button onclick="setAIDifficulty('hard')" id="diff-hard" class="py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition">惡魔級</button>
+                            </div>
+                        </div>
+                        <!-- 物理重力 -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-300 mb-2">重力設定 (<span id="set-grav-val">正常</span>)</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button onclick="setGravitySetting('low')" id="grav-low" class="py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition">低重力</button>
+                                <button onclick="setGravitySetting('normal')" id="grav-normal" class="py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 transition">正常</button>
+                                <button onclick="setGravitySetting('high')" id="grav-high" class="py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition">高重力</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="toggleSettings()" class="w-full mt-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition">
+                        儲存並返回
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. 倒數計時 / 提示訊息 Overlay -->
+            <div id="game-status-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 transition-all duration-300 opacity-0 scale-75">
+                <span id="game-status-text" class="text-6xl md:text-8xl font-black text-yellow-400 drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)] tracking-wider">READY</span>
+            </div>
+
+            <!-- 4. 暫停選單 Overlay -->
+            <div id="pause-menu" class="absolute inset-0 bg-slate-950/80 backdrop-blur-md hidden flex-col items-center justify-center z-20">
+                <h3 class="text-4xl font-black text-yellow-400 mb-6">遊戲暫停中</h3>
+                <div class="space-y-4 w-64">
+                    <button onclick="resumeGame()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30">
+                        繼續遊戲
+                    </button>
+                    <button onclick="backToMenu()" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition">
+                        返回主選單
+                    </button>
+                </div>
+            </div>
+
+            <!-- 5. 局末結算 Overlay -->
+            <div id="win-overlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md hidden flex-col items-center justify-center z-20 animate-fade-in">
+                <div class="text-center px-6">
+                    <div class="w-20 h-20 bg-yellow-500/20 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-yellow-500/30 animate-pulse">
+                        <i class="fa-solid fa-trophy text-4xl"></i>
+                    </div>
+                    <h3 id="winner-text" class="text-4xl md:text-5xl font-black text-yellow-400 tracking-wide mb-2">玩家 1 獲勝！</h3>
+                    <p class="text-slate-400 text-sm md:text-base mb-8">真是一場精彩的對決！</p>
+                    
+                    <div class="flex flex-col sm:flex-row justify-center space-y-3 sm:space-y-0 sm:space-x-4">
+                        <button onclick="restartMatch()" class="py-3 px-8 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition shadow-lg shadow-indigo-600/30">
+                            再玩一局
+                        </button>
+                        <button onclick="backToMenu()" class="py-3 px-8 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition">
+                            回主選單
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 暫停按鈕 (遊戲中顯示) -->
+            <button id="pause-btn" onclick="pauseGame()" class="absolute top-4 right-4 bg-slate-800/60 hover:bg-slate-800 text-white w-10 h-10 rounded-full flex items-center justify-center border border-slate-700/50 backdrop-blur-sm z-10 transition hidden">
+                <i class="fa-solid fa-pause"></i>
+            </button>
+        </div>
+
+        <!-- 虛擬觸控按鍵 (僅在觸控裝置或設定啟用時顯示，初始隱藏，檢測到觸控後載入) -->
+        <div id="touch-controls" class="w-full mt-4 grid grid-cols-2 gap-4 select-none pointer-events-auto hidden">
+            <!-- 左側控制 (Player 1) -->
+            <div class="flex space-x-2">
+                <button id="btn-touch-left" class="flex-1 bg-slate-800/80 active:bg-slate-700 text-white py-4 rounded-2xl flex items-center justify-center text-2xl border border-slate-700 active:scale-95 transition-all">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <button id="btn-touch-right" class="flex-1 bg-slate-800/80 active:bg-slate-700 text-white py-4 rounded-2xl flex items-center justify-center text-2xl border border-slate-700 active:scale-95 transition-all">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+            <!-- 右側控制 (Jump) -->
+            <div class="flex">
+                <button id="btn-touch-jump" class="w-full bg-indigo-600/80 active:bg-indigo-500 text-white py-4 rounded-2xl flex items-center justify-center font-black text-xl border border-indigo-500 active:scale-95 transition-all">
+                    跳躍 (JUMP)
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 底部資訊與按鍵指南 -->
+    <footer class="w-full max-w-5xl mx-auto px-4 py-4 text-center z-10">
+        <div class="bg-slate-800/40 backdrop-blur-sm p-4 rounded-2xl border border-slate-800/60 inline-block w-full">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs md:text-sm text-slate-400">
+                <div class="flex items-center justify-center space-x-2 border-b md:border-b-0 md:border-r border-slate-700 pb-2 md:pb-0">
+                    <span class="font-bold text-blue-400 text-sm">玩家 1 (左邊) :</span>
+                    <span>移動 <kbd>A</kbd> <kbd>D</kbd></span>
+                    <span class="mx-1">|</span>
+                    <span>跳躍 <kbd>W</kbd> 或 <kbd>空白鍵</kbd></span>
+                </div>
+                <div id="p2-control-hint" class="flex items-center justify-center space-x-2">
+                    <span class="font-bold text-red-400 text-sm">玩家 2 (右邊) :</span>
+                    <span>移動 <kbd>←</kbd> <kbd>→</kbd></span>
+                    <span class="mx-1">|</span>
+                    <span>跳躍 <kbd>↑</kbd></span>
+                </div>
+            </div>
+        </div>
+        <p class="text-xs text-slate-500 mt-3">
+            提示：擊球時，使用史萊姆的身體邊緣去摩擦球，可以擊出犀利的斜線球或吊球！
+        </p>
+    </footer>
+
+    <!-- 遊戲主要邏輯指令碼 -->
+    <script>
+        // --- 1. 遊戲基礎設定與變數初始化 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 設計解析度 (維持 16:9)
+        const BASE_WIDTH = 960;
+        const BASE_HEIGHT = 540;
+        canvas.width = BASE_WIDTH;
+        canvas.height = BASE_HEIGHT;
+
+        // 遊戲狀態控制
+        let gameMode = 'pve'; // 'pve', 'pvp'
+        let gameState = 'menu'; // 'menu', 'playing', 'paused', 'gameover'
+        let scores = { p1: 0, p2: 0 };
+        let targetWinScore = 5;
+        let isAudioEnabled = true;
+
+        // 物理系統常數
+        let physics = {
+            gravity: 0.55,
+            friction: 0.98,
+            slimeSpeed: 7.5,
+            slimeJumpForce: -11.5,
+            ballGravity: 0.45,
+            ballMaxSpeed: 18
+        };
+
+        // 按鍵監聽
+        const keys = {};
+
+        // 粒子特效陣列
+        let particles = [];
+
+        // 音訊系統 (Web Audio API)
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // 播放合成音效
+        function playSound(type) {
+            if (!isAudioEnabled) return;
+            try {
+                initAudio();
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'hit') {
+                    // 擊球音效：短促的短音
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(400, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } else if (type === 'jump') {
+                    // 跳躍音效：頻率向上掃描
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.18);
+                    osc.start(now);
+                    osc.stop(now + 0.18);
+                } else if (type === 'score') {
+                    // 得分音效：歡樂的雙音和弦
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(440, now); // A4
+                    osc.frequency.setValueAtTime(554.37, now + 0.1); // C#5
+                    osc.frequency.setValueAtTime(659.25, now + 0.2); // E5
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                } else if (type === 'win') {
+                    // 獲勝音效：華麗的上行大三和弦
+                    const notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        g.gain.setValueAtTime(0.1, now + idx * 0.08);
+                        g.gain.linearRampToValueAtTime(0.001, now + idx * 0.08 + 0.3);
+                        o.start(now + idx * 0.08);
+                        o.stop(now + idx * 0.08 + 0.35);
+                    });
+                }
+            } catch (e) {
+                console.warn("音訊播功能受瀏覽器限制，需互動後解鎖：", e);
+            }
+        }
+
+        // --- 2. 遊戲角色與物件類別定義 ---
+
+        // 粒子特效類別
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 4 + 2;
+                this.speedX = (Math.random() - 0.5) * 8;
+                this.speedY = (Math.random() - 0.5) * 8 - 2;
+                this.color = color;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.03 + 0.015;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.speedY += 0.1; // 微量重力
+                this.alpha -= this.decay;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function createExplosion(x, y, color, count = 15) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        // 史萊姆玩家類別
+        class Slime {
+            constructor(x, y, color, side) {
+                this.x = x;
+                this.y = y;
+                this.targetX = x; // AI 或平滑移動用
+                this.radius = 65;
+                this.color = color;
+                this.side = side; // 'left' 或 'right'
+                this.vx = 0;
+                this.vy = 0;
+                this.isGrounded = true;
+                
+                // 生動變形機制 (Squash and Stretch)
+                this.scaleX = 1;
+                this.scaleY = 1;
+
+                // 邊界常數
+                this.floorY = BASE_HEIGHT - 35; // 考慮沙地高度
+            }
+
+            reset(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = 0;
+                this.vy = 0;
+                this.isGrounded = true;
+                this.scaleX = 1;
+                this.scaleY = 1;
+            }
+
+            jump() {
+                if (this.isGrounded) {
+                    this.vy = physics.slimeJumpForce;
+                    this.isGrounded = false;
+                    // 跳躍時產生拉伸變形
+                    this.scaleX = 0.85;
+                    this.scaleY = 1.25;
+                    playSound('jump');
+                }
+            }
+
+            update() {
+                // 套用重力
+                if (!this.isGrounded) {
+                    this.vy += physics.gravity;
+                }
+                this.y += this.vy;
+                this.x += this.vx;
+
+                // 磨擦力減速
+                this.vx *= physics.friction;
+
+                // 地面碰撞與落地擠壓特效
+                if (this.y >= this.floorY) {
+                    this.y = this.floorY;
+                    this.vy = 0;
+                    if (!this.isGrounded) {
+                        this.isGrounded = true;
+                        // 落地擠壓扁平變形
+                        this.scaleX = 1.25;
+                        this.scaleY = 0.8;
+                    }
+                }
+
+                // 漸漸回復原本的形狀
+                this.scaleX += (1 - this.scaleX) * 0.15;
+                this.scaleY += (1 - this.scaleY) * 0.15;
+
+                // 網子與牆壁的移動範圍邊界限制
+                const netX = BASE_WIDTH / 2;
+                const netWidth = 12;
+
+                if (this.side === 'left') {
+                    // 玩家一限制在左半邊
+                    if (this.x - this.radius < 15) {
+                        this.x = this.radius + 15;
+                        this.vx = 0;
+                    }
+                    if (this.x + this.radius > netX - netWidth / 2) {
+                        this.x = netX - netWidth / 2 - this.radius;
+                        this.vx = 0;
+                    }
+                } else {
+                    // 玩家二/AI限制在右半邊
+                    if (this.x - this.radius < netX + netWidth / 2) {
+                        this.x = netX + netWidth / 2 + this.radius;
+                        this.vx = 0;
+                    }
+                    if (this.x + this.radius > BASE_WIDTH - 15) {
+                        this.x = BASE_WIDTH - 15 - this.radius;
+                        this.vx = 0;
+                    }
+                }
+            }
+
+            draw(ballX, ballY) {
+                ctx.save();
+                // 移至史萊姆底部中點，以便在變形時底部貼齊地面
+                ctx.translate(this.x, this.y);
+                ctx.scale(this.scaleX, this.scaleY);
+
+                // 1. 繪製史萊姆主體 (半圓)
+                ctx.beginPath();
+                // 繪製半圓圓弧，頂部向上 (Math.PI -> 0 順時針)
+                ctx.arc(0, 0, this.radius, Math.PI, 0, false);
+                ctx.lineTo(this.radius, 0);
+                ctx.lineTo(-this.radius, 0);
+                ctx.closePath();
+
+                // 漸層上色，營造立體Q彈感
+                let gradient = ctx.createRadialGradient(-15, -30, 5, 0, 0, this.radius);
+                if (this.side === 'left') {
+                    gradient.addColorStop(0, '#60a5fa'); // 亮藍
+                    gradient.addColorStop(1, '#2563eb'); // 深藍
+                } else {
+                    gradient.addColorStop(0, '#f87171'); // 亮紅
+                    gradient.addColorStop(1, '#dc2626'); // 深紅
+                }
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                // 描繪一圈精美的外框線
+                ctx.strokeStyle = this.side === 'left' ? '#1d4ed8' : '#b91c1c';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // 2. 繪製眼睛與動態視線 (看著球的位置)
+                ctx.restore();
+
+                ctx.save();
+                // 為了不讓眼睛被史萊姆擠壓變形破壞美感，這裡使用未縮放的座標
+                ctx.translate(this.x, this.y);
+
+                // 計算眼睛的基本中心
+                // 玩家看右，AI 看左
+                const eyeBaseX = this.side === 'left' ? 30 : -30;
+                const eyeBaseY = -35;
+
+                // 視線方向向量 (指向排球)
+                const dx = ballX - (this.x + eyeBaseX);
+                const dy = ballY - (this.y + eyeBaseY);
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                // 眼珠偏離程度上限
+                const maxPupilOffset = 6;
+                const pupilX = dist > 0 ? (dx / dist) * maxPupilOffset : 0;
+                const pupilY = dist > 0 ? (dy / dist) * maxPupilOffset : 0;
+
+                // 繪製白色眼眶
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(eyeBaseX, eyeBaseY, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // 繪製黑色眼珠 (瞳孔)
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(eyeBaseX + pupilX, eyeBaseY + pupilY, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 眼中反光小亮點
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(eyeBaseX + pupilX - 2, eyeBaseY + pupilY - 2, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // 排球類別
+        class Ball {
+            constructor() {
+                this.radius = 20;
+                this.reset('left'); // 預設發球方
+            }
+
+            reset(servingSide) {
+                this.x = servingSide === 'left' ? 240 : BASE_WIDTH - 240;
+                this.y = 120;
+                this.vx = 0;
+                this.vy = 1;
+                this.rotation = 0;
+                this.rotSpeed = 0;
+            }
+
+            update() {
+                this.vy += physics.ballGravity;
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // 空氣阻力極其微弱，主要維持球感
+                this.vx *= 0.995;
+
+                // 旋轉
+                this.rotation += this.rotSpeed;
+                this.rotSpeed *= 0.98; // 旋轉漸漸減慢
+
+                // 天花板與左右兩側邊界碰撞
+                if (this.y - this.radius < 0) {
+                    this.y = this.radius;
+                    this.vy = -this.vy * 0.85;
+                    playSound('hit');
+                }
+                if (this.x - this.radius < 15) {
+                    this.x = this.radius + 15;
+                    this.vx = -this.vx * 0.85;
+                    this.rotSpeed = -this.vy * 0.02;
+                    playSound('hit');
+                    createExplosion(this.x, this.y, '#f59e0b', 5);
+                }
+                if (this.x + this.radius > BASE_WIDTH - 15) {
+                    this.x = BASE_WIDTH - 15 - this.radius;
+                    this.vx = -this.vx * 0.85;
+                    this.rotSpeed = this.vy * 0.02;
+                    playSound('hit');
+                    createExplosion(this.x, this.y, '#f59e0b', 5);
+                }
+
+                // 速度硬上限限制，避免極端穿模
+                const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                if (speed > physics.ballMaxSpeed) {
+                    this.vx = (this.vx / speed) * physics.ballMaxSpeed;
+                    this.vy = (this.vy / speed) * physics.ballMaxSpeed;
+                }
+
+                // 球網碰撞 (中間高度 130 像素，網頂圓滑碰撞)
+                const netX = BASE_WIDTH / 2;
+                const netHeight = 150;
+                const netWidth = 12;
+                const netTopY = BASE_HEIGHT - netHeight - 35; // 貼齊沙灘地面
+
+                // 檢測是否與球網區域重疊
+                if (this.x + this.radius > netX - netWidth/2 && this.x - this.radius < netX + netWidth/2) {
+                    if (this.y + this.radius > netTopY) {
+                        // 1. 若在網頂高度附近，做圓頂端碰撞
+                        const distToNetTop = Math.sqrt(Math.pow(this.x - netX, 2) + Math.pow(this.y - netTopY, 2));
+                        if (distToNetTop < this.radius + netWidth/2) {
+                            // 頂端圓弧反彈
+                            const angle = Math.atan2(this.y - netTopY, this.x - netX);
+                            const force = 7;
+                            this.vx = Math.cos(angle) * force;
+                            this.vy = Math.sin(angle) * force;
+                            playSound('hit');
+                            createExplosion(netX, netTopY, '#ecf0f1', 8);
+                        } else {
+                            // 2. 撞擊網子側面
+                            if (this.x < netX) {
+                                this.x = netX - netWidth/2 - this.radius;
+                                this.vx = -Math.abs(this.vx) * 0.8;
+                            } else {
+                                this.x = netX + netWidth/2 + this.radius;
+                                this.vx = Math.abs(this.vx) * 0.8;
+                            }
+                            playSound('hit');
+                            createExplosion(this.x, this.y, '#cbd5e1', 5);
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                // 畫排球影子 (在地面)
+                ctx.save();
+                const floorY = BASE_HEIGHT - 35;
+                const distToFloor = floorY - this.y;
+                const shadowScale = Math.max(0.2, 1 - (distToFloor / 400));
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+                ctx.beginPath();
+                ctx.ellipse(this.x, floorY + 4, this.radius * 1.5 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // 畫球本體
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                // 球體底色 (白色、黃色交織)
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#fef08a'; // 排球主體鵝黃色
+                ctx.fill();
+
+                // 繪製排球弧線 (營造旋轉立體感)
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 3;
+
+                // 左弧線
+                ctx.beginPath();
+                ctx.arc(-this.radius * 0.7, 0, this.radius * 0.8, -Math.PI/3, Math.PI/3);
+                ctx.stroke();
+
+                // 右弧線
+                ctx.beginPath();
+                ctx.arc(this.radius * 0.7, 0, this.radius * 0.8, Math.PI * 2/3, Math.PI * 4/3);
+                ctx.stroke();
+
+                // 外邊框與反光
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // 拋光亮點
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.beginPath();
+                ctx.arc(-this.radius * 0.3, -this.radius * 0.3, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 與史萊姆的物理碰撞檢測
+            checkCollision(slime) {
+                // 史萊姆在 canvas 中是半圓形，
+                // 其頂部是實體，在 y <= slime.y 時做圓形與圓形的碰撞判定
+                if (this.y < slime.y + 10) {
+                    const dx = this.x - slime.x;
+                    const dy = this.y - slime.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const minDist = this.radius + slime.radius;
+
+                    if (dist < minDist) {
+                        // 碰撞發生！
+                        playSound('hit');
+                        
+                        // 特效
+                        const hitX = (this.x + slime.x) / 2;
+                        const hitY = (this.y + slime.y) / 2;
+                        createExplosion(hitX, hitY, '#fcd34d', 12);
+
+                        // 擠壓史萊姆
+                        slime.scaleX = 1.15;
+                        slime.scaleY = 0.85;
+
+                        // 物理彈射：求出法線方向
+                        let angle = Math.atan2(dy, dx);
+                        
+                        // 限制碰撞反彈方向不能向下穿透，強迫向上彈
+                        if (angle > -0.15) angle = -0.15;
+                        if (angle < -Math.PI + 0.15) angle = -Math.PI + 0.15;
+
+                        // 計算反彈力道：結合球速與史萊姆移動速度
+                        const hitPower = 11.5;
+                        
+                        // 給予新速度
+                        this.vx = Math.cos(angle) * hitPower + (slime.vx * 0.4);
+                        this.vy = Math.sin(angle) * hitPower + (slime.vy * 0.2) - 1.5;
+
+                        // 設定旋轉度，產生強烈的旋轉感
+                        this.rotSpeed = (this.x - slime.x) * 0.015;
+
+                        // 防止二次重疊碰撞，直接將球推出碰撞範圍
+                        this.x = slime.x + Math.cos(angle) * (minDist + 1);
+                        this.y = slime.y + Math.sin(angle) * (minDist + 1);
+                    }
+                }
+            }
+        }
+
+        // 實例化物件
+        const player1 = new Slime(200, BASE_HEIGHT - 35, '#3498db', 'left');
+        const player2 = new Slime(BASE_WIDTH - 200, BASE_HEIGHT - 35, '#e74c3c', 'right');
+        const volleyball = new Ball();
+
+        // --- 3. 智慧 AI 預測演算法 ---
+        let aiTargetX = player2.x;
+        let aiReactionTimer = 0;
+
+        function updateAI() {
+            if (gameMode !== 'pve') return;
+
+            // AI 的反應速率隨難度調整 (幀數)
+            let difficulty = document.getElementById('diff-hard').classList.contains('border-2') ? 'hard' : 
+                             (document.getElementById('diff-easy').classList.contains('border-2') ? 'easy' : 'medium');
+            
+            let reactionDelay = 8; // 中等
+            let trackingAccuracy = 0.82; 
+            let jumpThreshold = 180; // 觸發跳躍的垂直距離
+
+            if (difficulty === 'easy') {
+                reactionDelay = 15;
+                trackingAccuracy = 0.65;
+                jumpThreshold = 140;
+            } else if (difficulty === 'hard') {
+                reactionDelay = 2;
+                trackingAccuracy = 0.96;
+                jumpThreshold = 220;
+            }
+
+            aiReactionTimer++;
+
+            // 定期更新目標位置 (模擬反應延遲)
+            if (aiReactionTimer >= reactionDelay) {
+                aiReactionTimer = 0;
+
+                // 如果球在右半場 (AI場地) 或在中線附近飛來
+                if (volleyball.vx > -2 && volleyball.x > BASE_WIDTH / 3) {
+                    // 預測落點 (簡單的斜向追蹤)
+                    // 計算球落到 AI 頭頂高度時的 X 座標
+                    const timeToFall = (player2.y - volleyball.y) / Math.max(0.1, volleyball.vy + 2);
+                    let predictedX = volleyball.x + volleyball.vx * timeToFall * trackingAccuracy;
+                    
+                    // 加入少許隨機誤差
+                    if (difficulty === 'easy') {
+                        predictedX += (Math.random() - 0.5) * 60;
+                    } else if (difficulty === 'medium') {
+                        predictedX += (Math.random() - 0.5) * 30;
+                    }
+
+                    // 確保目標不會跑出網子或右邊界
+                    const netX = BASE_WIDTH / 2;
+                    const netWidth = 12;
+                    aiTargetX = Math.max(netX + netWidth/2 + player2.radius - 10, Math.min(BASE_WIDTH - 50, predictedX));
+                } else {
+                    // 回到防守防線 (右半場的中間點偏後)
+                    aiTargetX = BASE_WIDTH - 240;
+                }
+            }
+
+            // 根據預測目標進行左右移動
+            const dx = aiTargetX - player2.x;
+            if (Math.abs(dx) > 10) {
+                if (dx > 0) {
+                    player2.vx = physics.slimeSpeed;
+                } else {
+                    player2.vx = -physics.slimeSpeed;
+                }
+            } else {
+                player2.vx = 0;
+            }
+
+            // AI 跳躍扣殺/防守時機判定
+            // 條件：球在 AI 上方、距離近且正在往下落
+            const distToBallX = Math.abs(volleyball.x - player2.x);
+            const distToBallY = player2.y - volleyball.y;
+
+            if (distToBallX < 70 && distToBallY > 80 && distToBallY < jumpThreshold && volleyball.vy > -1) {
+                // 如果球太高還沒下來就不跳
+                player2.jump();
+            }
+        }
+
+        // --- 4. 觸控事件處理與虛擬搖桿 ---
+        let isTouchingLeft = false;
+        let isTouchingRight = false;
+
+        function setupTouchControls() {
+            const btnLeft = document.getElementById('btn-touch-left');
+            const btnRight = document.getElementById('btn-touch-right');
+            const btnJump = document.getElementById('btn-touch-jump');
+            const touchContainer = document.getElementById('touch-controls');
+
+            // 一旦使用者觸碰螢幕，就顯示觸控按鍵 (行動裝置友善)
+            window.addEventListener('touchstart', function handleFirstTouch() {
+                touchContainer.classList.remove('hidden');
+                window.removeEventListener('touchstart', handleFirstTouch);
+            }, { passive: true });
+
+            // 綁定虛擬按鍵
+            btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); isTouchingLeft = true; });
+            btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); isTouchingLeft = false; });
+            btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); isTouchingRight = true; });
+            btnRight.addEventListener('touchend', (e) => { e.preventDefault(); isTouchingRight = false; });
+            btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); player1.jump(); });
+        }
+
+        // --- 5. 鍵盤事件監聽器 ---
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            
+            // 空白鍵跳躍阻擋預設滾動
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+            }
+
+            // P 鍵暫停
+            if (e.code === 'KeyP' && gameState === 'playing') {
+                pauseGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // 處理玩家鍵盤輸入
+        function handleKeyboardInput() {
+            // --- 玩家 1 (左) 鍵盤控制：A, D 移動, W 跳躍 ---
+            player1.vx = 0;
+            if (keys['KeyA'] || isTouchingLeft) player1.vx = -physics.slimeSpeed;
+            if (keys['KeyD'] || isTouchingRight) player1.vx = physics.slimeSpeed;
+            if (keys['KeyW'] || keys['Space']) {
+                player1.jump();
+            }
+
+            // --- 玩家 2 (右) 鍵盤控制：方向鍵 ←, → 移動, ↑ 跳躍 (僅限雙人模式) ---
+            if (gameMode === 'pvp') {
+                player2.vx = 0;
+                if (keys['ArrowLeft']) player2.vx = -physics.slimeSpeed;
+                if (keys['ArrowRight']) player2.vx = physics.slimeSpeed;
+                if (keys['ArrowUp']) {
+                    player2.jump();
+                }
+            }
+        }
+
+        // --- 6. 畫布渲染與美術設計 ---
+        function drawScene() {
+            // 1. 繪製精美漸層天空背景 (黃昏/星空漸層)
+            let skyGrad = ctx.createLinearGradient(0, 0, 0, BASE_HEIGHT);
+            skyGrad.addColorStop(0, '#0f172a'); // 寂靜黑夜
+            skyGrad.addColorStop(0.6, '#1e1b4b'); // 深紫
+            skyGrad.addColorStop(1, '#311042'); // 霓虹粉紫
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+
+            // 2. 繪製遠處裝飾：點點星光與霓虹山脈
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            for (let i = 0; i < 5; i++) {
+                ctx.beginPath();
+                ctx.arc((i * 200 + 100) % BASE_WIDTH, 80 + (i * 30) % 100, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 3. 繪製微風吹佛的波浪海洋
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
+            ctx.beginPath();
+            ctx.moveTo(0, BASE_HEIGHT - 60);
+            for (let x = 0; x <= BASE_WIDTH; x += 40) {
+                ctx.lineTo(x, BASE_HEIGHT - 65 + Math.sin(x * 0.02 + Date.now() * 0.002) * 5);
+            }
+            ctx.lineTo(BASE_WIDTH, BASE_HEIGHT);
+            ctx.lineTo(0, BASE_HEIGHT);
+            ctx.closePath();
+            ctx.fill();
+
+            // 4. 繪製陽光金黃色沙灘
+            ctx.fillStyle = '#f59e0b'; // 黃沙色
+            ctx.fillRect(0, BASE_HEIGHT - 35, BASE_WIDTH, 35);
+            
+            // 沙灘白色泡沫細節
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(0, BASE_HEIGHT - 35, BASE_WIDTH, 4);
+
+            // 5. 繪製中間的排球網子
+            const netWidth = 12;
+            const netHeight = 150;
+            const netX = BASE_WIDTH / 2;
+            const netTopY = BASE_HEIGHT - netHeight - 35;
+
+            // 網竿
+            ctx.fillStyle = '#cbd5e1'; // 金屬灰色
+            ctx.fillRect(netX - netWidth / 2, netTopY, netWidth, netHeight);
+
+            // 網格網線裝飾
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 1.5;
+            for (let y = netTopY + 15; y < BASE_HEIGHT - 35; y += 12) {
+                ctx.beginPath();
+                ctx.moveTo(netX - netWidth / 2, y);
+                ctx.lineTo(netX + netWidth / 2, y);
+                ctx.stroke();
+            }
+
+            // 網竿頂端裝飾圓球
+            ctx.fillStyle = '#ef4444'; // 紅色安全圓球
+            ctx.beginPath();
+            ctx.arc(netX, netTopY, 9, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // --- 7. 遊戲核心主迴圈與裁判邏輯 ---
+        let lastTime = 0;
+
+        function checkScoreConditions() {
+            // 球落地判定
+            if (volleyball.y + volleyball.radius >= BASE_HEIGHT - 35) {
+                // 特效
+                createExplosion(volleyball.x, volleyball.y, '#f59e0b', 25);
+                playSound('score');
+
+                // 判斷落在哪個半區
+                if (volleyball.x < BASE_WIDTH / 2) {
+                    // 右方 (玩家 2 或 AI) 得分
+                    scores.p2++;
+                    document.getElementById('score-p2').innerText = scores.p2;
+                    showStatusMessage('RED SCORES!');
+                    
+                    if (scores.p2 >= targetWinScore) {
+                        endMatch(gameMode === 'pve' ? '電腦獲勝！' : '紅色方獲勝！');
+                    } else {
+                        resetRound('left'); // 由失分方(左邊)發球
+                    }
+                } else {
+                    // 左方 (玩家 1) 得分
+                    scores.p1++;
+                    document.getElementById('score-p1').innerText = scores.p1;
+                    showStatusMessage('BLUE SCORES!');
+
+                    if (scores.p1 >= targetWinScore) {
+                        endMatch('藍色方獲勝！');
+                    } else {
+                        resetRound('right'); // 由失分方(右邊)發球
+                    }
+                }
+            }
+        }
+
+        // 短暫重設每局球局
+        function resetRound(servingSide) {
+            gameState = 'resetting';
+            setTimeout(() => {
+                player1.reset(200, BASE_HEIGHT - 35);
+                player2.reset(BASE_WIDTH - 200, BASE_HEIGHT - 35);
+                volleyball.reset(servingSide);
+                gameState = 'playing';
+            }, 1200);
+        }
+
+        // 彈出倒數提示文字
+        function showStatusMessage(text) {
+            const overlay = document.getElementById('game-status-overlay');
+            const txtEl = document.getElementById('game-status-text');
+            txtEl.innerText = text;
+            overlay.classList.remove('opacity-0', 'scale-75');
+            overlay.classList.add('opacity-100', 'scale-100');
+
+            setTimeout(() => {
+                overlay.classList.remove('opacity-100', 'scale-100');
+                overlay.classList.add('opacity-0', 'scale-75');
+            }, 1000);
+        }
+
+        function gameLoop(timestamp) {
+            if (gameState === 'playing' || gameState === 'resetting') {
+                // 1. 處理物理、輸入更新
+                if (gameState === 'playing') {
+                    handleKeyboardInput();
+                    updateAI();
+                    player1.update();
+                    player2.update();
+                    volleyball.update();
+
+                    // 2. 進行碰撞檢測
+                    volleyball.checkCollision(player1);
+                    volleyball.checkCollision(player2);
+
+                    // 3. 檢查得分
+                    checkScoreConditions();
+                }
+
+                // 更新與過濾粒子
+                particles.forEach((p, idx) => {
+                    p.update();
+                    if (p.alpha <= 0) particles.splice(idx, 1);
+                });
+
+                // 4. 繪製所有元件
+                drawScene();
+
+                // 畫粒子
+                particles.forEach(p => p.draw());
+
+                player1.draw(volleyball.x, volleyball.y);
+                player2.draw(volleyball.x, volleyball.y);
+                volleyball.draw();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 8. UI 控制與選單開關功能 ---
+
+        // 開始一場新球賽
+        function startGame(mode) {
+            initAudio();
+            gameMode = mode;
+            scores.p1 = 0;
+            scores.p2 = 0;
+            document.getElementById('score-p1').innerText = '0';
+            document.getElementById('score-p2').innerText = '0';
+
+            // 設定 UI 文字
+            if (mode === 'pve') {
+                document.getElementById('p2-label').innerText = '電腦 (紅)';
+                document.getElementById('p2-control-hint').classList.add('opacity-40');
+            } else {
+                document.getElementById('p2-label').innerText = '玩家 2 (紅)';
+                document.getElementById('p2-control-hint').classList.remove('opacity-40');
+            }
+
+            document.getElementById('start-menu').classList.add('hidden');
+            document.getElementById('win-overlay').classList.add('hidden');
+            document.getElementById('pause-btn').classList.remove('hidden');
+
+            player1.reset(200, BASE_HEIGHT - 35);
+            player2.reset(BASE_WIDTH - 200, BASE_HEIGHT - 35);
+            volleyball.reset('left');
+
+            particles = [];
+            gameState = 'playing';
+            showStatusMessage('READY GO!');
+        }
+
+        function pauseGame() {
+            if (gameState !== 'playing') return;
+            gameState = 'paused';
+            document.getElementById('pause-menu').classList.remove('hidden');
+            document.getElementById('pause-menu').classList.add('flex');
+        }
+
+        function resumeGame() {
+            gameState = 'playing';
+            document.getElementById('pause-menu').classList.add('hidden');
+            document.getElementById('pause-menu').classList.remove('flex');
+        }
+
+        function backToMenu() {
+            gameState = 'menu';
+            document.getElementById('pause-menu').classList.add('hidden');
+            document.getElementById('pause-menu').classList.remove('flex');
+            document.getElementById('win-overlay').classList.add('hidden');
+            document.getElementById('start-menu').classList.remove('hidden');
+            document.getElementById('pause-btn').classList.add('hidden');
+        }
+
+        function restartMatch() {
+            document.getElementById('win-overlay').classList.add('hidden');
+            startGame(gameMode);
+        }
+
+        function endMatch(winnerText) {
+            gameState = 'gameover';
+            playSound('win');
+            document.getElementById('winner-text').innerText = winnerText;
+            document.getElementById('win-overlay').classList.remove('hidden');
+            document.getElementById('win-overlay').classList.add('flex');
+            document.getElementById('pause-btn').classList.add('hidden');
+        }
+
+        // 開關聲音
+        function toggleAudio() {
+            isAudioEnabled = !isAudioEnabled;
+            document.getElementById('audio-btn-text').innerText = isAudioEnabled ? '音效: 開' : '音效: 關';
+            const icon = document.getElementById('audio-toggle-btn').querySelector('i');
+            if (isAudioEnabled) {
+                icon.className = 'fa-solid fa-volume-high';
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark';
+            }
+        }
+
+        // 開關設定視窗
+        function toggleSettings() {
+            const menu = document.getElementById('settings-menu');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                menu.classList.add('flex');
+            } else {
+                menu.classList.remove('flex');
+                menu.classList.add('hidden');
+                // 讀取新的設定值
+                targetWinScore = parseInt(document.getElementById('setting-win-score').value);
+                document.getElementById('set-score-val').innerText = targetWinScore;
+            }
+        }
+
+        // 自訂物理重力設定
+        function setGravitySetting(type) {
+            document.getElementById('grav-low').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition";
+            document.getElementById('grav-normal').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition";
+            document.getElementById('grav-high').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition";
+
+            if (type === 'low') {
+                physics.gravity = 0.35;
+                physics.ballGravity = 0.28;
+                document.getElementById('grav-low').className = "py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 transition";
+                document.getElementById('set-grav-val').innerText = '太空漫步';
+            } else if (type === 'normal') {
+                physics.gravity = 0.55;
+                physics.ballGravity = 0.45;
+                document.getElementById('grav-normal').className = "py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 transition";
+                document.getElementById('set-grav-val').innerText = '正常';
+            } else if (type === 'high') {
+                physics.gravity = 0.75;
+                physics.ballGravity = 0.65;
+                document.getElementById('grav-high').className = "py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 transition";
+                document.getElementById('set-grav-val').innerText = '重力加倍';
+            }
+        }
+
+        // AI 難度選取視覺更新
+        function setAIDifficulty(diff) {
+            document.getElementById('diff-easy').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+            document.getElementById('diff-medium').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+            document.getElementById('diff-hard').className = "py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+
+            const activeBtn = document.getElementById(`diff-${diff}`);
+            activeBtn.className = "py-2 rounded-xl text-xs font-bold border-2 border-indigo-500 bg-indigo-950/50 text-indigo-300 hover:bg-indigo-900/50 transition";
+        }
+
+        // 即時監聽設定分數的 Slider 顯示
+        document.getElementById('setting-win-score').addEventListener('input', function(e) {
+            document.getElementById('set-score-val').innerText = e.target.value;
+        });
+
+        // 確保 DOM 讀取完畢後初始化
+        window.onload = function() {
+            // 設定行動觸控監聽
+            setupTouchControls();
+
+            // 初始繪製背景以確保加載美觀
+            drawScene();
+            player1.draw(volleyball.x, volleyball.y);
+            player2.draw(volleyball.x, volleyball.y);
+            volleyball.draw();
+
+            // 啟動動畫迴圈
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
